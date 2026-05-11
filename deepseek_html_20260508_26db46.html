@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة الشطرنج - أنت ضد الكمبيوتر</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js">
+    </script>
+    <style>
+        :root {
+            --light-square: #f0d9b5;
+            --dark-square: #b58863;
+            --selected: #829769;
+            --legal-move: #00000030;
+            --legal-capture: #00000050;
+            --last-move: #cdd26a90;
+            --check: #ff6b6b90;
+            --bg: #1a1a2e;
+            --panel-bg: #16213e;
+            --text: #e0e0e0;
+            --gold: #d4a574;
+            --accent: #e8c277;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Tahoma', 'Arial', sans-serif;
+            background-image: radial-gradient(ellipse at center, #1a1a2e 0%, #0a0a15 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 30px;
+            align-items: stretch;
+            flex-wrap: wrap;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .board-wrapper {
+            background: #2c2416;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow:
+                0 20px 60px rgba(0, 0, 0, 0.5),
+                0 0 0 3px #3d3220,
+                0 0 0 7px #1a140c,
+                inset 0 0 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .board-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .coordinates-row {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            padding: 0 25px;
+            margin-bottom: 4px;
+            color: #c8a882;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 2px;
+        }
+
+        .coordinates-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            color: #c8a882;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 0 6px;
+            letter-spacing: 1px;
+        }
+
+        .board-inner {
+            display: flex;
+            align-items: center;
+        }
+
+        .chess-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 560px;
+            height: 560px;
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .square {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 52px;
+            transition: background-color 0.15s ease;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .square.light {
+            background-color: var(--light-square);
+        }
+        .square.dark {
+            background-color: var(--dark-square);
+        }
+
+        .square.selected {
+            background-color: var(--selected) !important;
+            box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.6);
+            z-index: 2;
+        }
+
+        .square.legal-move::after {
+            content: '';
+            position: absolute;
+            width: 22px;
+            height: 22px;
+            background: var(--legal-move);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .square.legal-capture::after {
+            content: '';
+            position: absolute;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            border: 5px solid var(--legal-capture);
+            pointer-events: none;
+            z-index: 1;
+            box-sizing: border-box;
+        }
+
+        .square.last-move {
+            background-color: var(--last-move) !important;
+        }
+
+        .square.in-check {
+            animation: checkPulse 0.8s ease-in-out infinite;
+            background-color: var(--check) !important;
+        }
+
+        @keyframes checkPulse {
+            0%,
+            100% {
+                box-shadow: inset 0 0 10px rgba(255, 50, 50, 0.7);
+            }
+            50% {
+                box-shadow: inset 0 0 30px rgba(255, 20, 20, 1);
+            }
+        }
+
+        .piece {
+            pointer-events: none;
+            z-index: 1;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s ease;
+            line-height: 1;
+        }
+
+        .square.selected .piece {
+            transform: scale(1.1);
+        }
+
+        .white-piece {
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+        }
+        .black-piece {
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
+        }
+
+        /* Side Panel */
+        .side-panel {
+            background: var(--panel-bg);
+            border-radius: 16px;
+            padding: 24px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 220px;
+            max-width: 260px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            border: 1px solid #2a3550;
+            color: var(--text);
+        }
+
+        .panel-title {
+            text-align: center;
+            font-size: 1.3em;
+            font-weight: 700;
+            color: var(--accent);
+            letter-spacing: 1px;
+            border-bottom: 2px solid #2a3550;
+            padding-bottom: 12px;
+        }
+
+        .status-box {
+            background: #0d1117;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 1em;
+            border: 1px solid #30363d;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .status-box.your-turn {
+            border-color: #4caf84;
+            color: #4caf84;
+            box-shadow: 0 0 15px rgba(76, 175, 132, 0.2);
+        }
+        .status-box.computer-turn {
+            border-color: #e8c277;
+            color: #e8c277;
+            box-shadow: 0 0 15px rgba(232, 194, 119, 0.2);
+        }
+        .status-box.game-over {
+            border-color: #ff6b6b;
+            color: #ff6b6b;
+            box-shadow: 0 0 20px rgba(255, 107, 107, 0.3);
+        }
+
+        .captured-section {
+            background: #0d1117;
+            border-radius: 10px;
+            padding: 12px;
+            border: 1px solid #30363d;
+        }
+
+        .captured-label {
+            font-size: 0.8em;
+            color: #8b949e;
+            margin-bottom: 6px;
+            letter-spacing: 1px;
+            text-align: center;
+        }
+        .captured-pieces {
+            font-size: 1.6em;
+            min-height: 35px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px;
+            justify-content: center;
+            align-items: center;
+            letter-spacing: 3px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: 700;
+            letter-spacing: 1px;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #e8c277, #d4a574);
+            color: #1a1a2e;
+            box-shadow: 0 4px 15px rgba(232, 194, 119, 0.3);
+        }
+        .btn-reset:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(232, 194, 119, 0.5);
+        }
+        .btn-reset:active {
+            transform: scale(0.95);
+        }
+
+        .thinking-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: #e8c277;
+            font-size: 0.9em;
+            animation: fadeInOut 1.2s ease-in-out infinite;
+        }
+        .thinking-dot {
+            width: 8px;
+            height: 8px;
+            background: #e8c277;
+            border-radius: 50%;
+            animation: bounce 0.6s ease-in-out infinite;
+        }
+        .thinking-dot:nth-child(2) {
+            animation-delay: 0.15s;
+        }
+        .thinking-dot:nth-child(3) {
+            animation-delay: 0.3s;
+        }
+
+        @keyframes bounce {
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+        @keyframes fadeInOut {
+            0%,
+            100% {
+                opacity: 0.6;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+
+        /* Promotion Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            animation: fadeIn 0.2s ease;
+        }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+        .modal-dialog {
+            background: #2c2416;
+            border-radius: 16px;
+            padding: 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+            border: 3px solid #d4a574;
+        }
+        .modal-dialog h3 {
+            color: #e8c277;
+            margin-bottom: 16px;
+            font-size: 1.2em;
+            letter-spacing: 1px;
+        }
+        .promo-options {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+        .promo-btn {
+            width: 65px;
+            height: 65px;
+            font-size: 44px;
+            border-radius: 12px;
+            border: 2px solid #555;
+            background: #f0d9b5;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .promo-btn:hover {
+            transform: scale(1.1);
+            border-color: #e8c277;
+            box-shadow: 0 0 20px rgba(232, 194, 119, 0.5);
+            background: #fff;
+        }
+
+        /* Responsive */
+        @media (max-width: 850px) {
+            .main-container {
+                flex-direction: column;
+                align-items: center;
+                gap: 20px;
+            }
+            .chess-board {
+                width: 360px;
+                height: 360px;
+            }
+            .square {
+                font-size: 34px;
+            }
+            .square.legal-move::after {
+                width: 14px;
+                height: 14px;
+            }
+            .square.legal-capture::after {
+                width: 34px;
+                height: 34px;
+                border-width: 3px;
+            }
+            .side-panel {
+                min-width: 200px;
+                max-width: 360px;
+                width: 100%;
+            }
+            .board-wrapper {
+                padding: 12px;
+            }
+        }
+        @media (max-width: 400px) {
+            .chess-board {
+                width: 280px;
+                height: 280px;
+            }
+            .square {
+                font-size: 26px;
+            }
+            .square.legal-move::after {
+                width: 10px;
+                height: 10px;
+            }
+            .square.legal-capture::after {
+                width: 26px;
+                height: 26px;
+                border-width: 2px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <!-- اللوحة -->
+        <div class="board-wrapper">
+            <div class="board-container">
+                <!-- إحداثيات الأعمدة (أعلى) -->
+                <div class="coordinates-row" id="coordsTop"></div>
+                <!-- الصفوف + اللوحة -->
+                <div class="board-inner">
+                    <div class="coordinates-col" id="coordsLeft"></div>
+                    <div class="chess-board" id="chessBoard"></div>
+                    <div class="coordinates-col" id="coordsRight"></div>
+                </div>
+                <!-- إحداثيات الأعمدة (أسفل) -->
+                <div class="coordinates-row" id="coordsBottom"></div>
+            </div>
+        </div>
+
+        <!-- اللوحة الجانبية -->
+        <div class="side-panel">
+            <div class="panel-title">♟️ شطرنج</div>
+            <div class="status-box your-turn" id="statusBox">دورك - تحرك!</div>
+            <div id="thinkingBox" style="text-align:center; min-height:24px;"></div>
+            <div class="captured-section">
+                <div class="captured-label">✨ القطع المأسورة من الكمبيوتر</div>
+                <div class="captured-pieces" id="capturedByPlayer"></div>
+            </div>
+            <div class="captured-section">
+                <div class="captured-label">💀 القطع المأسورة منك</div>
+                <div class="captured-pieces" id="capturedByComputer"></div>
+            </div>
+            <button class="btn btn-reset" id="btnReset" title="لعبة جديدة">🔄 لعبة جديدة</button>
+            <button class="btn btn-reset" id="btnUndo" style="background:linear-gradient(135deg,#888,#666); color:#fff; box-shadow:0 4px 15px rgba(150,150,150,0.3);" title="تراجع عن آخر نقلة">↩ تراجع</button>
+        </div>
+    </div>
+
+    <!-- نافذة ترقية البيدق -->
+    <div class="modal-overlay" id="promoModal" style="display:none;">
+        <div class="modal-dialog">
+            <h3>اختر قطعة للترقية</h3>
+            <div class="promo-options" id="promoOptions"></div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ==================== الثوابت والإعدادات ====================
+            const PIECE_UNICODE = {
+                'wK': '♔',
+                'wQ': '♕',
+                'wR': '♖',
+                'wB': '♗',
+                'wN': '♘',
+                'wP': '♙',
+                'bK': '♚',
+                'bQ': '♛',
+                'bR': '♜',
+                'bB': '♝',
+                'bN': '♞',
+                'bP': '♟'
+            };
+
+            const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+            // جداول المواضع (Piece-Square Tables) - من منظور الأبيض
+            const PST = {
+                p: [
+                    [0, 0, 0, 0, 0, 0, 0, 0],
+                    [50, 50, 50, 50, 50, 50, 50, 50],
+                    [10, 10, 20, 30, 30, 20, 10, 10],
+                    [5, 5, 10, 25, 25, 10, 5, 5],
+                    [0, 0, 0, 20, 20, 0, 0, 0],
+                    [5, -5, -10, 0, 0, -10, -5, 5],
+                    [5, 10, 10, -20, -20, 10, 10, 5],
+                    [0, 0, 0, 0, 0, 0, 0, 0]
+                ],
+                n: [
+                    [-50, -40, -30, -30, -30, -30, -40, -50],
+                    [-40, -20, 0, 0, 0, 0, -20, -40],
+                    [-30, 0, 10, 15, 15, 10, 0, -30],
+                    [-30, 5, 15, 20, 20, 15, 5, -30],
+                    [-30, 0, 15, 20, 20, 15, 0, -30],
+                    [-30, 5, 10, 15, 15, 10, 5, -30],
+                    [-40, -20, 0, 5, 5, 0, -20, -40],
+                    [-50, -40, -30, -30, -30, -30, -40, -50]
+                ],
+                b: [
+                    [-20, -10, -10, -10, -10, -10, -10, -20],
+                    [-10, 0, 0, 0, 0, 0, 0, -10],
+                    [-10, 0, 5, 10, 10, 5, 0, -10],
+                    [-10, 5, 5, 10, 10, 5, 5, -10],
+                    [-10, 0, 10, 10, 10, 10, 0, -10],
+                    [-10, 10, 10, 10, 10, 10, 10, -10],
+                    [-10, 5, 0, 0, 0, 0, 5, -10],
+                    [-20, -10, -10, -10, -10, -10, -10, -20]
+                ],
+                r: [
+                    [0, 0, 0, 0, 0, 0, 0, 0],
+                    [5, 10, 10, 10, 10, 10, 10, 5],
+                    [-5, 0, 0, 0, 0, 0, 0, -5],
+                    [-5, 0, 0, 0, 0, 0, 0, -5],
+                    [-5, 0, 0, 0, 0, 0, 0, -5],
+                    [-5, 0, 0, 0, 0, 0, 0, -5],
+                    [-5, 0, 0, 0, 0, 0, 0, -5],
+                    [0, 0, 0, 5, 5, 0, 0, 0]
+                ],
+                q: [
+                    [-20, -10, -10, -5, -5, -10, -10, -20],
+                    [-10, 0, 0, 0, 0, 0, 0, -10],
+                    [-10, 0, 5, 5, 5, 5, 0, -10],
+                    [-5, 0, 5, 5, 5, 5, 0, -5],
+                    [0, 0, 5, 5, 5, 5, 0, -5],
+                    [-10, 5, 5, 5, 5, 5, 0, -10],
+                    [-10, 0, 5, 0, 0, 0, 0, -10],
+                    [-20, -10, -10, -5, -5, -10, -10, -20]
+                ],
+                k: [
+                    [-30, -40, -40, -50, -50, -40, -40, -30],
+                    [-30, -40, -40, -50, -50, -40, -40, -30],
+                    [-30, -40, -40, -50, -50, -40, -40, -30],
+                    [-30, -40, -40, -50, -50, -40, -40, -30],
+                    [-20, -30, -30, -40, -40, -30, -30, -20],
+                    [-10, -20, -20, -20, -20, -20, -20, -10],
+                    [20, 20, 0, 0, 0, 0, 20, 20],
+                    [20, 30, 10, 0, 0, 10, 30, 20]
+                ]
+            };
+
+            const AI_DEPTH = 3;
+
+            // ==================== حالة اللعبة ====================
+            let game = new Chess();
+            let selectedSquare = null;
+            let legalMovesMap = {}; // { targetSquare: moveObject }
+            let lastMoveInfo = null; // { from, to }
+            let isPlayerTurn = true;
+            let isThinking = false;
+            let pendingPromotion = null; // { from, to }
+            let capturedByPlayer = []; // قطع الكمبيوتر التي أسرها اللاعب
+            let capturedByComputer = []; // قطع اللاعب التي أسرها الكمبيوتر
+            let playerColor = 'w';
+            let computerColor = 'b';
+
+            // ==================== عناصر DOM ====================
+            const boardEl = document.getElementById('chessBoard');
+            const statusBox = document.getElementById('statusBox');
+            const thinkingBox = document.getElementById('thinkingBox');
+            const promoModal = document.getElementById('promoModal');
+            const promoOptions = document.getElementById('promoOptions');
+            const capturedByPlayerEl = document.getElementById('capturedByPlayer');
+            const capturedByComputerEl = document.getElementById('capturedByComputer');
+            const coordsTop = document.getElementById('coordsTop');
+            const coordsBottom = document.getElementById('coordsBottom');
+            const coordsLeft = document.getElementById('coordsLeft');
+            const coordsRight = document.getElementById('coordsRight');
+
+            // ==================== دوال مساعدة ====================
+            function squareId(row, col) {
+                const file = String.fromCharCode(97 + col); // a-h
+                const rank = 8 - row; // 8-1
+                return file + rank;
+            }
+
+            function parseSquareId(id) {
+                const file = id.charCodeAt(0) - 97; // 0-7
+                const rank = 8 - parseInt(id[1]); // 0-7 (الصف 8 = 0، الصف 1 = 7)
+                return { row: rank, col: file };
+            }
+
+            function getPieceAt(squareId) {
+                const piece = game.get(squareId);
+                return piece;
+            }
+
+            function pieceToUnicode(piece) {
+                if (!piece) return '';
+                return PIECE_UNICODE[piece.color + piece.type.toUpperCase()] || '';
+            }
+
+            // ==================== تحديث اللوحة ====================
+            function renderBoard() {
+                boardEl.innerHTML = '';
+                const boardState = game.board(); // board[0]=rank8, board[7]=rank1
+
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const sqId = squareId(row, col);
+                        const piece = boardState[row][col];
+                        const isLight = (row + col) % 2 === 0;
+
+                        const squareDiv = document.createElement('div');
+                        squareDiv.className = 'square ' + (isLight ? 'light' : 'dark');
+                        squareDiv.dataset.square = sqId;
+                        squareDiv.dataset.row = row;
+                        squareDiv.dataset.col = col;
+
+                        // تحديد آخر نقلة
+                        if (lastMoveInfo && (sqId === lastMoveInfo.from || sqId === lastMoveInfo
+                                .to)) {
+                            squareDiv.classList.add('last-move');
+                        }
+
+                        // تحديد المربع المحدد
+                        if (selectedSquare === sqId) {
+                            squareDiv.classList.add('selected');
+                        }
+
+                        // تحديد الحركات القانونية
+                        if (legalMovesMap[sqId] !== undefined) {
+                            const moveObj = legalMovesMap[sqId];
+                            if (moveObj.captured || (moveObj.flags && moveObj.flags.includes('e'))) {
+                                squareDiv.classList.add('legal-capture');
+                            } else {
+                                squareDiv.classList.add('legal-move');
+                            }
+                        }
+
+                        // تحديد كش الملك
+                        if (game.in_check()) {
+                            const kingSquare = findKingSquare(game.turn());
+                            if (sqId === kingSquare && game.turn() === playerColor && isPlayerTurn) {
+                                squareDiv.classList.add('in-check');
+                            }
+                            if (sqId === kingSquare && game.turn() === computerColor && !isPlayerTurn) {
+                                squareDiv.classList.add('in-check');
+                            }
+                        }
+
+                        // إضافة القطعة
+                        if (piece) {
+                            const pieceSpan = document.createElement('span');
+                            pieceSpan.className = 'piece ' + (piece.color === 'w' ? 'white-piece' :
+                                'black-piece');
+                            pieceSpan.textContent = pieceToUnicode(piece);
+                            squareDiv.appendChild(pieceSpan);
+                        }
+
+                        squareDiv.addEventListener('click', () => onSquareClick(sqId));
+                        boardEl.appendChild(squareDiv);
+                    }
+                }
+            }
+
+            function findKingSquare(color) {
+                const boardState = game.board();
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = boardState[row][col];
+                        if (piece && piece.type === 'k' && piece.color === color) {
+                            return squareId(row, col);
+                        }
+                    }
+                }
+                return null;
+            }
+
+            function updateCoordinates() {
+                const filesTop = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+                const filesBottom = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+                const ranksLeft = ['8', '7', '6', '5', '4', '3', '2', '1'];
+                const ranksRight = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+                coordsTop.innerHTML = filesTop.map(f => `<span>${f}</span>`).join('');
+                coordsBottom.innerHTML = filesBottom.map(f => `<span>${f}</span>`).join('');
+                coordsLeft.innerHTML = ranksLeft.map(r => `<span>${r}</span>`).join('');
+                coordsRight.innerHTML = ranksRight.map(r => `<span>${r}</span>`).join('');
+            }
+
+            function updateStatus() {
+                if (game.game_over()) {
+                    if (game.in_checkmate()) {
+                        const winner = game.turn() === 'w' ? 'الكمبيوتر (الأسود)' : 'أنت (الأبيض)';
+                        statusBox.textContent = `🏆 كش ملك! ${winner} فاز!`;
+                        statusBox.className = 'status-box game-over';
+                    } else if (game.in_stalemate()) {
+                        statusBox.textContent = '🤝 تعادل - الجمود (Stalemate)';
+                        statusBox.className = 'status-box game-over';
+                    } else if (game.in_threefold_repetition()) {
+                        statusBox.textContent = '🤝 تعادل - تكرار النقلة ثلاث مرات';
+                        statusBox.className = 'status-box game-over';
+                    } else if (game.insufficient_material()) {
+                        statusBox.textContent = '🤝 تعادل - مادة غير كافية';
+                        statusBox.className = 'status-box game-over';
+                    } else {
+                        statusBox.textContent = '🤝 تعادل';
+                        statusBox.className = 'status-box game-over';
+                    }
+                } else if (isThinking) {
+                    statusBox.textContent = '🤔 الكمبيوتر يفكر...';
+                    statusBox.className = 'status-box computer-turn';
+                } else if (isPlayerTurn) {
+                    if (game.in_check()) {
+                        statusBox.textContent = '⚠️ أنت في كش! تحرك لحماية ملكك';
+                        statusBox.className = 'status-box your-turn';
+                    } else {
+                        statusBox.textContent = '👑 دورك - اختر قطعة للتحريك';
+                        statusBox.className = 'status-box your-turn';
+                    }
+                } else {
+                    statusBox.textContent = '⏳ انتظر...';
+                    statusBox.className = 'status-box computer-turn';
+                }
+            }
+
+            function updateThinkingIndicator() {
+                if (isThinking) {
+                    thinkingBox.innerHTML =
+                        '<div class="thinking-indicator"><span>الكمبيوتر يفكر</span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span></div>';
+                } else {
+                    thinkingBox.innerHTML = '';
+                }
+            }
+
+            function updateCapturedPieces() {
+                capturedByPlayerEl.textContent = capturedByPlayer.map(p => pieceToUnicode(p)).join(' ') ||
+                    '—';
+                capturedByComputerEl.textContent = capturedByComputer.map(p => pieceToUnicode(p)).join(' ') ||
+                    '—';
+            }
+
+            function refreshUI() {
+                renderBoard();
+                updateStatus();
+                updateThinkingIndicator();
+                updateCapturedPieces();
+            }
+
+            // ==================== معالجة النقرات ====================
+            function onSquareClick(sqId) {
+                if (!isPlayerTurn || isThinking || game.game_over()) return;
+
+                const piece = getPieceAt(sqId);
+
+                // إذا كان هناك قطعة محددة مسبقاً واللاعب ينقر على مربع قانوني
+                if (selectedSquare && legalMovesMap[sqId] !== undefined) {
+                    const moveObj = legalMovesMap[sqId];
+                    // التحقق من الترقية
+                    if (moveObj.flags && moveObj.flags.includes('p') && (
+                            (playerColor === 'w' && sqId[1] === '8') ||
+                            (playerColor === 'b' && sqId[1] === '1')
+                        )) {
+                        // عرض نافذة الترقية
+                        pendingPromotion = { from: selectedSquare, to: sqId };
+                        showPromotionModal(playerColor);
+                        return;
+                    }
+                    executePlayerMove(selectedSquare, sqId, 'q'); // ترقية افتراضية للملكة
+                    return;
+                }
+
+                // إذا نقر على قطعة من لونه
+                if (piece && piece.color === playerColor) {
+                    // تبديل التحديد
+                    selectedSquare = sqId;
+                    legalMovesMap = {};
+                    const moves = game.moves({ square: sqId, verbose: true });
+                    moves.forEach(move => {
+                        legalMovesMap[move.to] = move;
+                    });
+                    refreshUI();
+                    return;
+                }
+
+                // نقر على مربع فارغ أو قطعة للخصم بدون تحديد مسبق
+                if (selectedSquare && !legalMovesMap[sqId] && (!piece || piece.color !== playerColor)) {
+                    // إلغاء التحديد
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    refreshUI();
+                    return;
+                }
+
+                // نقر على قطعة الخصم بدون تحديد (لا شيء)
+                if (!selectedSquare && piece && piece.color === computerColor) {
+                    // تجاهل
+                    return;
+                }
+
+                // إلغاء التحديد عند النقر على نفس القطعة
+                if (selectedSquare === sqId) {
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    refreshUI();
+                    return;
+                }
+            }
+
+            function executePlayerMove(from, to, promotion) {
+                const moveObj = { from, to };
+                if (promotion) moveObj.promotion = promotion;
+
+                const result = game.move(moveObj);
+                if (result) {
+                    // تسجيل القطعة المأسورة
+                    if (result.captured) {
+                        capturedByPlayer.push({ color: computerColor, type: result.captured });
+                    }
+                    lastMoveInfo = { from, to };
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    isPlayerTurn = false;
+                    refreshUI();
+
+                    // التحقق من نهاية اللعبة
+                    if (game.game_over()) {
+                        updateStatus();
+                        return;
+                    }
+
+                    // دور الكمبيوتر
+                    scheduleComputerMove();
+                }
+            }
+
+            function showPromotionModal(color) {
+                const pieces = ['q', 'r', 'b', 'n'];
+                const pieceNames = { q: 'وزير (Queen)', r: 'قلعة (Rook)', b: 'فيل (Bishop)', n: 'حصان (Knight)' };
+                promoOptions.innerHTML = '';
+
+                pieces.forEach(p => {
+                    const btn = document.createElement('button');
+                    btn.className = 'promo-btn';
+                    btn.textContent = pieceToUnicode({ color, type: p });
+                    btn.title = pieceNames[p];
+                    btn.addEventListener('click', () => {
+                        promoModal.style.display = 'none';
+                        if (pendingPromotion) {
+                            executePlayerMove(pendingPromotion.from, pendingPromotion.to, p);
+                            pendingPromotion = null;
+                        }
+                    });
+                    promoOptions.appendChild(btn);
+                });
+
+                promoModal.style.display = 'flex';
+            }
+
+            // إغلاق نافذة الترقية إذا نقر خارجها
+            promoModal.addEventListener('click', function(e) {
+                if (e.target === promoModal) {
+                    // لا تغلق - يجب على اللاعب الاختيار
+                }
+            });
+
+            // ==================== الذكاء الاصطناعي ====================
+            function scheduleComputerMove() {
+                isThinking = true;
+                refreshUI();
+                updateThinkingIndicator();
+
+                // تأخير بسيط ليشعر اللاعب أن الكمبيوتر "يفكر"
+                const delay = 250 + Math.random() * 350;
+                setTimeout(() => {
+                    computerMove();
+                    isThinking = false;
+                    isPlayerTurn = true;
+                    refreshUI();
+                    if (game.game_over()) {
+                        updateStatus();
+                    }
+                }, delay);
+            }
+
+            function computerMove() {
+                const bestMove = findBestMove(AI_DEPTH);
+                if (bestMove) {
+                    const result = game.move(bestMove);
+                    if (result) {
+                        if (result.captured) {
+                            capturedByComputer.push({ color: playerColor, type: result.captured });
+                        }
+                        lastMoveInfo = { from: result.from, to: result.to };
+                    }
+                }
+            }
+
+            function findBestMove(depth) {
+                const moves = game.moves({ verbose: true });
+                if (moves.length === 0) return null;
+                if (moves.length === 1) return moves[0];
+
+                // ترتيب الحركات لتحسين تقليم ألفا-بيتا
+                moves.sort((a, b) => {
+                    const scoreA = moveOrderScore(a);
+                    const scoreB = moveOrderScore(b);
+                    return scoreB - scoreA;
+                });
+
+                let bestMove = moves[0];
+                let bestScore = Infinity; // الكمبيوتر (الأسود) يريد تقليل التقييم
+                let alpha = -Infinity;
+                let beta = Infinity;
+
+                for (const move of moves) {
+                    game.move(move);
+                    const score = minimax(depth - 1, alpha, beta, true); // دور اللاعب (الأبيض) - تعظيم
+                    game.undo();
+
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestMove = move;
+                    }
+                    beta = Math.min(beta, score);
+                    if (beta <= alpha) break; // تقليم
+                }
+
+                return bestMove;
+            }
+
+            function moveOrderScore(move) {
+                let score = 0;
+                // الأولوية للأسر
+                if (move.captured) {
+                    const victimValue = PIECE_VALUES[move.captured] || 0;
+                    const attackerValue = PIECE_VALUES[move.piece] || 0;
+                    score += 1000 + victimValue - attackerValue; // MVV-LVA
+                }
+                // الترقية مهمة جداً
+                if (move.flags && move.flags.includes('p')) {
+                    score += 900;
+                }
+                return score;
+            }
+
+            function minimax(depth, alpha, beta, isMaximizing) {
+                if (depth === 0 || game.game_over()) {
+                    return evaluatePosition();
+                }
+
+                const moves = game.moves({ verbose: true });
+
+                if (moves.length === 0) {
+                    return evaluatePosition();
+                }
+
+                // ترتيب الحركات
+                moves.sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
+
+                if (isMaximizing) {
+                    // دور الأبيض - تعظيم
+                    let maxScore = -Infinity;
+                    for (const move of moves) {
+                        game.move(move);
+                        const score = minimax(depth - 1, alpha, beta, false);
+                        game.undo();
+                        maxScore = Math.max(maxScore, score);
+                        alpha = Math.max(alpha, score);
+                        if (beta <= alpha) break;
+                    }
+                    return maxScore;
+                } else {
+                    // دور الأسود - تقليل
+                    let minScore = Infinity;
+                    for (const move of moves) {
+                        game.move(move);
+                        const score = minimax(depth - 1, alpha, beta, true);
+                        game.undo();
+                        minScore = Math.min(minScore, score);
+                        beta = Math.min(beta, score);
+                        if (beta <= alpha) break;
+                    }
+                    return minScore;
+                }
+            }
+
+            function evaluatePosition() {
+                if (game.in_checkmate()) {
+                    // إذا كان دور الأبيض والملك مكشوف → الأسود فاز
+                    return game.turn() === 'w' ? -99999 : 99999;
+                }
+                if (game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material()) {
+                    return 0;
+                }
+
+                let score = 0;
+                const boardState = game.board();
+
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = boardState[row][col];
+                        if (!piece) continue;
+
+                        const value = PIECE_VALUES[piece.type] || 0;
+                        const pstRow = piece.color === 'w' ? row : (7 - row);
+                        const pstCol = piece.color === 'w' ? col : (7 - col);
+                        const pstValue = (PST[piece.type] && PST[piece.type][pstRow] && PST[piece.type][
+                            pstRow
+                        ][pstCol]) ? PST[piece.type][pstRow][pstCol] : 0;
+
+                        if (piece.color === 'w') {
+                            score += value + pstValue;
+                        } else {
+                            score -= value + pstValue;
+                        }
+                    }
+                }
+
+                // مكافأة إضافية للخصم إذا كان اللاعب في كش
+                if (game.in_check()) {
+                    if (game.turn() === 'w') score -= 50;
+                    else score += 50;
+                }
+
+                return score;
+            }
+
+            // ==================== إعادة التعيين ====================
+            function resetGame() {
+                game.reset();
+                selectedSquare = null;
+                legalMovesMap = {};
+                lastMoveInfo = null;
+                isPlayerTurn = true;
+                isThinking = false;
+                pendingPromotion = null;
+                capturedByPlayer = [];
+                capturedByComputer = [];
+                promoModal.style.display = 'none';
+                refreshUI();
+            }
+
+            function undoMove() {
+                if (isThinking || game.game_over()) return;
+                // تراجع عن آخر نقلتين (نقلة اللاعب + نقلة الكمبيوتر)
+                if (game.history().length >= 2 && !isPlayerTurn) return; // الكمبيوتر يلعب الآن
+                if (game.history().length >= 2 && isPlayerTurn) {
+                    game.undo(); // تراجع عن نقلة الكمبيوتر
+                    game.undo(); // تراجع عن نقلة اللاعب
+                    // إزالة آخر قطعتين مأسورتين
+                    if (capturedByComputer.length > 0 &&
+                        game.history({ verbose: true }).length >= 0) {
+                        // إعادة بناء capturedByComputer من التاريخ
+                        rebuildCapturedArrays();
+                    }
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    lastMoveInfo = null;
+                    if (game.history({ verbose: true }).length >= 2) {
+                        const hist = game.history({ verbose: true });
+                        const last = hist[hist.length - 1];
+                        lastMoveInfo = { from: last.from, to: last.to };
+                    }
+                    isPlayerTurn = true;
+                    refreshUI();
+                } else if (game.history().length === 1 && isPlayerTurn) {
+                    game.undo();
+                    rebuildCapturedArrays();
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    lastMoveInfo = null;
+                    isPlayerTurn = true;
+                    refreshUI();
+                }
+            }
+
+            function rebuildCapturedArrays() {
+                capturedByPlayer = [];
+                capturedByComputer = [];
+                const history = game.history({ verbose: true });
+                // نحتاج لتتبع القطع من البداية
+                const tempGame = new Chess();
+                for (const move of history) {
+                    const result = tempGame.move({ from: move.from, to: move.to, promotion: move.promotion || undefined });
+                    if (result && result.captured) {
+                        if (result.color === 'w') {
+                            capturedByPlayer.push({ color: 'b', type: result.captured });
+                        } else {
+                            capturedByComputer.push({ color: 'w', type: result.captured });
+                        }
+                    }
+                }
+            }
+
+            // ==================== الأزرار ====================
+            document.getElementById('btnReset').addEventListener('click', resetGame);
+            document.getElementById('btnUndo').addEventListener('click', undoMove);
+
+            // ==================== اختصارات لوحة المفاتيح ====================
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'r' && e.ctrlKey) {
+                    e.preventDefault();
+                    resetGame();
+                }
+                if (e.key === 'z' && e.ctrlKey && isPlayerTurn && !isThinking && !game.game_over()) {
+                    e.preventDefault();
+                    undoMove();
+                }
+                if (e.key === 'Escape') {
+                    selectedSquare = null;
+                    legalMovesMap = {};
+                    refreshUI();
+                }
+            });
+
+            // ==================== بدء اللعبة ====================
+            function initGame() {
+                updateCoordinates();
+                refreshUI();
+            }
+
+            initGame();
+
+            console.log('♟️ لعبة الشطرنج جاهزة!');
+            console.log('👑 أنت تلعب بالأبيض (القطع الفاتحة)');
+            console.log('🤖 الكمبيوتر يلعب بالأسود (القطع الداكنة)');
+            console.log('🖱️ انقر على قطعة لتحديدها ثم انقر على المربع المستهدف للتحريك');
+            console.log('⌨️ Ctrl+Z للتراجع | Ctrl+R للعبة جديدة | Escape لإلغاء التحديد');
+            console.log('🧠 مستوى الذكاء الاصطناعي: عمق البحث = ' + AI_DEPTH);
+        })();
+    </script>
+</body>
+</html>
